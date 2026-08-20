@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบจดออเดอร์</title>
+<style>
+  body { font-family: sans-serif; padding: 15px; background-color: #fafafa; margin: 0; }
+  
+  .add-btn {
+    width: 100%; padding: 15px; margin-bottom: 20px; background: #e8f8f5; 
+    border: 2px dashed #1abc9c; border-radius: 12px; color: #16a085; 
+    font-size: 18px; font-weight: bold; cursor: pointer;
+  }
+  
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .menu-card { 
+    position: relative; padding: 20px 10px; border-radius: 12px; 
+    color: white; text-align: center; cursor: pointer; 
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  }
+  .menu-name { font-size: 16px; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); }
+  .menu-count { font-size: 28px; font-weight: bold; margin-top: 8px; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); }
+  
+  .edit-btn {
+    position: absolute; top: 5px; right: 5px; background: rgba(255,255,255,0.4); 
+    border: none; border-radius: 50%; width: 28px; height: 28px; 
+    font-size: 12px; cursor: pointer; display: flex; justify-content: center; align-items: center;
+  }
+
+  .date-container { margin-top: 20px; display: flex; align-items: center; gap: 10px; }
+  .date-container input[type="date"] {
+    flex-grow: 1; padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; font-family: inherit;
+  }
+  
+  .action-btn {
+    margin-top: 10px; padding: 15px; width: 100%; background: #2c3e50; 
+    color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer;
+  }
+  
+  .reset-btn {
+    margin-top: 10px; padding: 15px; width: 100%; background: #e74c3c; 
+    color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer;
+  }
+
+  #summary { margin-top: 20px; padding: 20px; background: white; border-radius: 12px; display: none; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+  .modal-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: rgba(0,0,0,0.6); z-index: 10; justify-content: center; align-items: center;
+  }
+  .modal-box { background: white; padding: 20px; border-radius: 12px; width: 80%; max-width: 300px; }
+  .modal-box label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+  .modal-box input[type="text"] { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size:16px; }
+  
+  .color-picker-group { display: flex; gap: 10px; margin-bottom: 15px; }
+  .color-picker-group input[type="color"] { width: 50px; height: 42px; padding: 0; border: none; cursor: pointer; border-radius: 8px; }
+  .color-picker-group input[type="text"] { margin-bottom: 0; flex-grow: 1; text-transform: uppercase; }
+
+  .modal-btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+  .save-btn { background: #3498db; color: white; }
+  .cancel-btn { background: #ecf0f1; color: #333; }
+</style>
+</head>
+<body>
+  <h3 style="text-align: center;">จดออเดอร์ประจำวัน</h3>
+  
+  <button class="add-btn" onclick="openModal()">➕ เพิ่มเมนูใหม่</button>
+  <div class="grid" id="menuGrid"></div>
+
+  <div class="date-container">
+    <label style="font-weight: bold;">ประจำวันที่:</label>
+    <input type="date" id="summaryDate">
+  </div>
+  
+  <button class="action-btn" onclick="showSummary()">📊 สรุปยอด</button>
+  <button class="reset-btn" onclick="resetCounts()">🗑️ ล้างยอดขาย (ขึ้นวันใหม่)</button>
+  
+  <div id="summary"></div>
+
+  <!-- หน้าต่างเพิ่ม/แก้ไขเมนู -->
+  <div class="modal-overlay" id="menuModal">
+    <div class="modal-box">
+      <h3 id="modalTitle" style="margin-top:0;">เพิ่มเมนู</h3>
+      
+      <label>ชื่อเมนู:</label>
+      <input type="text" id="menuName" placeholder="เช่น ข้าวมันไก่">
+      
+      <label>สีพื้นหลัง:</label>
+      <div class="color-picker-group">
+        <input type="color" id="menuColorPicker" value="#3498db" oninput="updateColorText()">
+        <input type="text" id="menuColorText" value="#3498db" oninput="updateColorPicker()" maxlength="7">
+      </div>
+      
+      <button class="modal-btn save-btn" onclick="saveMenu()">บันทึก</button>
+      <button class="modal-btn cancel-btn" onclick="closeModal()">ยกเลิก</button>
+    </div>
+  </div>
+
+  <script>
+    // 1. ดึงข้อมูลจาก localStorage ก่อน ถ้าไม่มีให้ใช้ค่าเริ่มต้น
+    let menus = JSON.parse(localStorage.getItem('myOrderAppMenus')) || [
+      { id: 1, name: 'ข้าวกะเพรา', color: '#e74c3c', count: 0 },
+      { id: 2, name: 'ข้าวผัด', color: '#f39c12', count: 0 }
+    ];
+    let editingId = null;
+
+    document.getElementById('summaryDate').valueAsDate = new Date();
+
+    // ฟังก์ชันสำหรับบันทึกข้อมูลลงเครื่อง
+    function saveData() {
+      localStorage.setItem('myOrderAppMenus', JSON.stringify(menus));
+    }
+
+    function render() {
+      const grid = document.getElementById('menuGrid');
+      grid.innerHTML = '';
+      menus.forEach(m => {
+        grid.innerHTML += `
+          <div class="menu-card" style="background:${m.color}" onclick="addCount(${m.id})">
+            <button class="edit-btn" onclick="openModal(event, ${m.id})">✏️</button>
+            <div class="menu-name">${m.name}</div>
+            <div class="menu-count">${m.count}</div>
+          </div>`;
+      });
+    }
+
+    function addCount(id) {
+      menus.find(m => m.id === id).count++;
+      saveData(); // บันทึกทุกครั้งที่มีการกดบวก
+      render();
+    }
+
+    function openModal(event, id = null) {
+      if(event) event.stopPropagation(); 
+      editingId = id;
+      const modal = document.getElementById('menuModal');
+      const title = document.getElementById('modalTitle');
+      const nameInput = document.getElementById('menuName');
+      const colorPicker = document.getElementById('menuColorPicker');
+      const colorText = document.getElementById('menuColorText');
+
+      if (id !== null) { 
+        const menu = menus.find(m => m.id === id);
+        title.innerText = "แก้ไขเมนู";
+        nameInput.value = menu.name;
+        colorPicker.value = menu.color;
+        colorText.value = menu.color;
+      } else { 
+        title.innerText = "เพิ่มเมนูใหม่";
+        nameInput.value = "";
+        colorPicker.value = "#3498db"; 
+        colorText.value = "#3498db";
+      }
+      modal.style.display = "flex";
+    }
+
+    function closeModal() { document.getElementById('menuModal').style.display = "none"; }
+
+    function updateColorText() { document.getElementById('menuColorText').value = document.getElementById('menuColorPicker').value; }
+    function updateColorPicker() {
+      let textVal = document.getElementById('menuColorText').value;
+      if (/^#[0-9A-F]{6}$/i.test(textVal) || /^#[0-9A-F]{3}$/i.test(textVal)) {
+        document.getElementById('menuColorPicker').value = textVal;
+      }
+    }
+
+    function saveMenu() {
+      const name = document.getElementById('menuName').value;
+      const color = document.getElementById('menuColorPicker').value;
+      
+      if(name.trim() === "") { alert("กรุณาใส่ชื่อเมนูครับ"); return; }
+
+      if (editingId !== null) {
+        const menu = menus.find(m => m.id === editingId);
+        menu.name = name;
+        menu.color = color;
+      } else {
+        const newId = menus.length > 0 ? Math.max(...menus.map(m => m.id)) + 1 : 1;
+        menus.push({ id: newId, name: name, color: color, count: 0 });
+      }
+
+      saveData(); // บันทึกเมื่อมีการเพิ่มหรือแก้ไขเมนู
+      closeModal();
+      render();
+    }
+
+    // ฟังก์ชันล้างยอดขาย (รีเซ็ต count เป็น 0 แต่เมนูยังอยู่)
+    function resetCounts() {
+      if(confirm("คุณต้องการล้างยอดขายของวันนี้ เพื่อเริ่มวันใหม่ใช่ไหม? (ชื่อเมนูและสีจะยังคงอยู่)")) {
+        menus.forEach(m => m.count = 0);
+        saveData(); // บันทึกการล้างยอด
+        render();
+        document.getElementById('summary').style.display = 'none';
+      }
+    }
+
+    function showSummary() {
+      const sumDiv = document.getElementById('summary');
+      const selectedDateValue = document.getElementById('summaryDate').value;
+      const dateObj = new Date(selectedDateValue);
+      const formattedDate = dateObj.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+      
+      let html = `<h4 style="margin-top:0;">สรุปยอดวันที่ ${formattedDate}</h4><ul style="padding-left: 20px;">`;
+      
+      let totalItems = 0;
+      menus.filter(m => m.count > 0).forEach(m => {
+        html += `<li style="margin-bottom:8px;"><b>${m.name}</b> : ${m.count}</li>`;
+        totalItems += m.count;
+      });
+
+      if (totalItems === 0) { html += `<li style="color:red;">ยังไม่มีการขาย</li>`; }
+      html += `</ul><hr><h4 style="color:#27ae60;">รวมทั้งหมด: ${totalItems} รายการ</h4>`;
+      sumDiv.innerHTML = html;
+      sumDiv.style.display = 'block';
+    }
+
+    render();
+  </script>
+</body>
+</html>
